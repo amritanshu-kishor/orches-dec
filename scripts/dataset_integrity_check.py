@@ -102,7 +102,9 @@ class IntegrityReport:
             return False
         if self.brief_count != EXPECTED_BRIEF_COUNT:
             return False
-        if any(not db.exists or not db.integrity_ok or db.error for db in self.databases):
+        if any(
+            not db.exists or not db.integrity_ok or db.error for db in self.databases
+        ):
             return False
         return not any(not csv_item.exists or csv_item.error for csv_item in self.csvs)
 
@@ -171,7 +173,9 @@ def check_database(db_path: Path) -> DatabaseCheck:
             exists=True,
             integrity_ok=integrity_ok,
             tables=tables,
-            error=None if integrity_ok else f"PRAGMA integrity_check returned: {integrity_row}",
+            error=None
+            if integrity_ok
+            else f"PRAGMA integrity_check returned: {integrity_row}",
         )
     except sqlite3.Error as exc:
         return DatabaseCheck(
@@ -212,7 +216,10 @@ def check_csv(csv_path: Path) -> CsvCheck:
             error="CSV file has an empty header.",
         )
 
-    if csv_path.name in {"output.csv", "sample_output.csv"} and headers != OUTPUT_CSV_HEADER:
+    if (
+        csv_path.name in {"output.csv", "sample_output.csv"}
+        and headers != OUTPUT_CSV_HEADER
+    ):
         return CsvCheck(
             filename=csv_path.name,
             exists=True,
@@ -229,7 +236,9 @@ def check_csv(csv_path: Path) -> CsvCheck:
     )
 
 
-def resolve_safe_media_path(dataset_dir: Path, raw_path: str) -> tuple[bool, Path | None]:
+def resolve_safe_media_path(
+    dataset_dir: Path, raw_path: str
+) -> tuple[bool, Path | None]:
     """Resolve a media path safely inside dataset_dir, rejecting path traversal."""
     cleaned = raw_path.strip()
     if not cleaned:
@@ -312,7 +321,9 @@ def run_integrity_check(dataset_dir: Path) -> IntegrityReport:
 
     briefs_dir = dataset_dir / "campaign_briefs"
     if briefs_dir.is_dir():
-        brief_files = sorted(p for p in briefs_dir.iterdir() if p.is_file() and p.suffix == ".md")
+        brief_files = sorted(
+            p for p in briefs_dir.iterdir() if p.is_file() and p.suffix == ".md"
+        )
         report.brief_count = len(brief_files)
     else:
         report.missing_files.append("campaign_briefs/")
@@ -344,7 +355,9 @@ def run_integrity_check(dataset_dir: Path) -> IntegrityReport:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for dataset integrity verification."""
-    parser = argparse.ArgumentParser(description="Verify Stage 0 dataset integrity and checksums.")
+    parser = argparse.ArgumentParser(
+        description="Verify Stage 0 dataset integrity and checksums."
+    )
     parser.add_argument(
         "--dataset-dir",
         type=Path,
@@ -360,7 +373,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if not args.dataset_dir.is_dir():
-        print(f"ERROR: Dataset directory not found: {args.dataset_dir}", file=sys.stderr)
+        print(
+            f"ERROR: Dataset directory not found: {args.dataset_dir}", file=sys.stderr
+        )
         return 1
 
     report = run_integrity_check(args.dataset_dir)
@@ -368,12 +383,20 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Dataset directory: {report.dataset_dir}")
     print(f"Databases checked: {len(report.databases)}/{len(EXPECTED_DATABASES)}")
     for db in report.databases:
-        status = "OK" if db.exists and db.integrity_ok and not db.error else f"FAIL ({db.error})"
+        status = (
+            "OK"
+            if db.exists and db.integrity_ok and not db.error
+            else f"FAIL ({db.error})"
+        )
         print(f"  - {db.filename}: {status} | tables={db.tables}")
 
     print(f"CSVs checked: {len(report.csvs)}/{len(EXPECTED_CSVS)}")
     for csv_item in report.csvs:
-        status = "OK" if csv_item.exists and not csv_item.error else f"FAIL ({csv_item.error})"
+        status = (
+            "OK"
+            if csv_item.exists and not csv_item.error
+            else f"FAIL ({csv_item.error})"
+        )
         print(f"  - {csv_item.filename}: {status} | rows={csv_item.row_count}")
 
     print(f"Campaign briefs: {report.brief_count}/{EXPECTED_BRIEF_COUNT}")

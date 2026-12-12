@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2.9.0,<3.0.0",
     "pandas>=2.2.0,<3.0.0",
     "fastapi>=0.115.0,<1.0.0",
+    "httpx>=0.27,<1",
+    "uvicorn>=0.30,<1",
+    "opencv-python-headless>=4.10,<6",
 ]
 
 [project.optional-dependencies]
@@ -24,7 +27,10 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["backend*"]
+include = ["backend*", "evaluation*"]
+
+[tool.setuptools.package-data]
+backend = ["observations.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -40,7 +46,7 @@ src = [".", "../scripts"]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.mypy]
-python_version = "3.10"
+# Use the interpreter running mypy so installed NumPy stubs match its grammar.
 strict = true
 warn_unused_configs = true
 mypy_path = "."

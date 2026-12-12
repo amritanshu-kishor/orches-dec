@@ -8,6 +8,7 @@ __pycache__/
 *.py[cod]
 *$py.class
 *.egg-info/
+build/
 .venv/
 venv/
 .pytest_cache/
@@ -29,3 +30,8 @@ code.zip
 chat_transcript.zip
 agent-trace.zip
 submission-stage/
+code/evaluation/traces/
+code/evaluation/samples/
+code/evaluation/history/
+code/evaluation/current_run.json
+.inspection/

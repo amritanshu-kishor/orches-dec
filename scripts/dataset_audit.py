@@ -41,20 +41,32 @@ def inspect_sqlite_schemas(dataset_dir: Path) -> dict[str, Any]:
                     continue
                 tname = str(row["name"])
                 quoted = '"' + tname.replace('"', '""') + '"'
-                cols = [dict(r) for r in cur.execute(f"PRAGMA table_info({quoted});").fetchall()]
-                fks = [dict(r) for r in cur.execute(f"PRAGMA foreign_key_list({quoted});").fetchall()]
+                cols = [
+                    dict(r)
+                    for r in cur.execute(f"PRAGMA table_info({quoted});").fetchall()
+                ]
+                fks = [
+                    dict(r)
+                    for r in cur.execute(
+                        f"PRAGMA foreign_key_list({quoted});"
+                    ).fetchall()
+                ]
                 idxs = []
                 for idx_row in cur.execute(f"PRAGMA index_list({quoted});").fetchall():
                     idx_dict = dict(idx_row)
                     idx_name = str(idx_dict["name"])
                     q_idx = '"' + idx_name.replace('"', '""') + '"'
-                    idx_cols = [dict(r) for r in cur.execute(f"PRAGMA index_info({q_idx});").fetchall()]
+                    idx_cols = [
+                        dict(r)
+                        for r in cur.execute(f"PRAGMA index_info({q_idx});").fetchall()
+                    ]
                     idx_dict["columns"] = idx_cols
                     idxs.append(idx_dict)
                 count_row = cur.execute(f"SELECT COUNT(*) FROM {quoted};").fetchone()
                 row_count = int(count_row[0]) if count_row else 0
                 sample_rows = [
-                    dict(r) for r in cur.execute(f"SELECT * FROM {quoted} LIMIT 3;").fetchall()
+                    dict(r)
+                    for r in cur.execute(f"SELECT * FROM {quoted} LIMIT 3;").fetchall()
                 ]
                 tables[tname] = {
                     "ddl": row["sql"],
@@ -106,7 +118,10 @@ def inspect_csvs(dataset_dir: Path) -> dict[str, Any]:
             summary["unique_case_ids"] = len(set(case_ids))
             summary["duplicate_case_ids"] = len(case_ids) - len(set(case_ids))
 
-        if csv_name in {"marketing_requests.csv", "sample_marketing_requests.csv"} and rows:
+        if (
+            csv_name in {"marketing_requests.csv", "sample_marketing_requests.csv"}
+            and rows
+        ):
             for col in (
                 "objective",
                 "primary_metric",
@@ -122,16 +137,22 @@ def inspect_csvs(dataset_dir: Path) -> dict[str, Any]:
                 summary["as_of_range"] = [dates[0], dates[-1]] if dates else []
             if "budget_usd" in headers:
                 budgets = [float(r["budget_usd"]) for r in rows if r["budget_usd"]]
-                summary["budget_usd_range"] = [min(budgets), max(budgets)] if budgets else []
+                summary["budget_usd_range"] = (
+                    [min(budgets), max(budgets)] if budgets else []
+                )
             if "campaign_id" in headers:
                 summary["unique_campaigns"] = len({r["campaign_id"] for r in rows})
 
         results[csv_name] = summary
 
     # Verify sample_output matches sample_marketing_requests by case_id
-    with (dataset_dir / "sample_marketing_requests.csv").open("r", encoding="utf-8", newline="") as h1:
+    with (dataset_dir / "sample_marketing_requests.csv").open(
+        "r", encoding="utf-8", newline=""
+    ) as h1:
         sample_req_ids = [r["case_id"] for r in csv.DictReader(h1)]
-    with (dataset_dir / "sample_output.csv").open("r", encoding="utf-8", newline="") as h2:
+    with (dataset_dir / "sample_output.csv").open(
+        "r", encoding="utf-8", newline=""
+    ) as h2:
         sample_out_ids = [r["case_id"] for r in csv.DictReader(h2)]
     results["sample_case_id_match"] = {
         "exact_set_match": set(sample_req_ids) == set(sample_out_ids),
@@ -142,7 +163,9 @@ def inspect_csvs(dataset_dir: Path) -> dict[str, Any]:
     return results
 
 
-def _load_table(dataset_dir: Path, db_name: str, table_name: str) -> list[dict[str, Any]]:
+def _load_table(
+    dataset_dir: Path, db_name: str, table_name: str
+) -> list[dict[str, Any]]:
     conn = open_sqlite_readonly(dataset_dir / db_name)
     conn.row_factory = sqlite3.Row
     try:
@@ -154,9 +177,13 @@ def _load_table(dataset_dir: Path, db_name: str, table_name: str) -> list[dict[s
 
 def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     """Audit cross-database join keys, orphan counts, temporal cutoffs, and media references."""
-    with (dataset_dir / "marketing_requests.csv").open("r", encoding="utf-8", newline="") as h:
+    with (dataset_dir / "marketing_requests.csv").open(
+        "r", encoding="utf-8", newline=""
+    ) as h:
         scored_reqs = list(csv.DictReader(h))
-    with (dataset_dir / "sample_marketing_requests.csv").open("r", encoding="utf-8", newline="") as h:
+    with (dataset_dir / "sample_marketing_requests.csv").open(
+        "r", encoding="utf-8", newline=""
+    ) as h:
         sample_reqs = list(csv.DictReader(h))
 
     all_reqs = scored_reqs + sample_reqs
@@ -175,10 +202,14 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     scopes = _load_table(dataset_dir, "case_scopes.sqlite", "case_scopes")
     deliveries = _load_table(dataset_dir, "delivery_report.sqlite", "delivery_report")
     outcomes = _load_table(dataset_dir, "outcome_reports.sqlite", "outcome_reports")
-    secondaries = _load_table(dataset_dir, "secondary_reports.sqlite", "secondary_reports")
+    secondaries = _load_table(
+        dataset_dir, "secondary_reports.sqlite", "secondary_reports"
+    )
     ad_limits = _load_table(dataset_dir, "ad_limits.sqlite", "ad_limits")
     ab_tests = _load_table(dataset_dir, "ab_tests.sqlite", "ab_tests")
-    video_segs = _load_table(dataset_dir, "video_segment_metrics.sqlite", "video_segment_metrics")
+    video_segs = _load_table(
+        dataset_dir, "video_segment_metrics.sqlite", "video_segment_metrics"
+    )
 
     ad_ids = {r["ad_id"] for r in ads}
     scope_ids = {r["scope_id"] for r in scopes}
@@ -206,9 +237,15 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
 
     # Check joins
     scope_null_cases = sum(1 for r in scopes if r.get("case_id") is None)
-    scope_orphan_cases = sorted({r["case_id"] for r in scopes if r.get("case_id") is not None} - req_case_ids)
-    scored_without_scopes = sorted({r["case_id"] for r in scored_reqs} - {r["case_id"] for r in scopes})
-    sample_without_scopes = sorted({r["case_id"] for r in sample_reqs} - {r["case_id"] for r in scopes})
+    scope_orphan_cases = sorted(
+        {r["case_id"] for r in scopes if r.get("case_id") is not None} - req_case_ids
+    )
+    scored_without_scopes = sorted(
+        {r["case_id"] for r in scored_reqs} - {r["case_id"] for r in scopes}
+    )
+    sample_without_scopes = sorted(
+        {r["case_id"] for r in sample_reqs} - {r["case_id"] for r in scopes}
+    )
 
     deliv_orphan_ads = sorted({r["ad_id"] for r in deliveries} - ad_ids)
     deliv_orphan_scopes = sorted({r["scope_id"] for r in deliveries} - scope_ids)
@@ -216,7 +253,9 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     outcome_orphan_deliv = sorted({r["delivery_id"] for r in outcomes} - delivery_ids)
     sec_orphan_deliv = sorted({r["delivery_id"] for r in secondaries} - delivery_ids)
     limit_orphan_ads = sorted({r["ad_id"] for r in ad_limits} - ad_ids)
-    limit_orphan_scopes = sorted({r["scope_id"] for r in ad_limits if r.get("scope_id")} - scope_ids)
+    limit_orphan_scopes = sorted(
+        {r["scope_id"] for r in ad_limits if r.get("scope_id")} - scope_ids
+    )
     ab_orphan_deliv = sorted({r["delivery_id"] for r in ab_tests} - delivery_ids)
     vseg_orphan_deliv = sorted({r["delivery_id"] for r in video_segs} - delivery_ids)
 
@@ -225,7 +264,12 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     for d in deliveries:
         d_cid = _case_for_scope(d.get("scope_id"))
         req = req_by_case.get(d_cid) if d_cid else None
-        if req and d.get("delivery_date") and req.get("as_of") and str(d["delivery_date"]) > str(req["as_of"]):
+        if (
+            req
+            and d.get("delivery_date")
+            and req.get("as_of")
+            and str(d["delivery_date"]) > str(req["as_of"])
+        ):
             deliv_after_as_of += 1
 
     outcomes_reported_after_as_of = 0
@@ -234,7 +278,9 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     outcomes_count_zero = 0
     outcomes_per_deliv_event: Counter[tuple[str, str, str]] = Counter()
     for o in outcomes:
-        outcomes_per_deliv_event[(str(o["delivery_id"]), str(o["event"]), str(o["stage"]))] += 1
+        outcomes_per_deliv_event[
+            (str(o["delivery_id"]), str(o["event"]), str(o["stage"]))
+        ] += 1
         if o.get("count") is None:
             outcomes_count_null += 1
         elif o.get("count") == 0:
@@ -284,14 +330,24 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
     for ab in ab_tests:
         ab_cid = _case_for_delivery(ab.get("delivery_id"))
         req = req_by_case.get(ab_cid) if ab_cid else None
-        if req and req.get("as_of") and ab.get("reported_on") and str(ab["reported_on"]) > str(req["as_of"]):
+        if (
+            req
+            and req.get("as_of")
+            and ab.get("reported_on")
+            and str(ab["reported_on"]) > str(req["as_of"])
+        ):
             ab_reported_after_as_of += 1
 
     vseg_reported_after_as_of = 0
     for vs in video_segs:
         vs_cid = _case_for_delivery(vs.get("delivery_id"))
         req = req_by_case.get(vs_cid) if vs_cid else None
-        if req and req.get("as_of") and vs.get("reported_on") and str(vs["reported_on"]) > str(req["as_of"]):
+        if (
+            req
+            and req.get("as_of")
+            and vs.get("reported_on")
+            and str(vs["reported_on"]) > str(req["as_of"])
+        ):
             vseg_reported_after_as_of += 1
 
     # Media audit
@@ -310,14 +366,18 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
         if raw:
             lines = [ln.strip() for ln in str(raw).splitlines() if ln.strip()]
             if len(lines) > 1:
-                multi_asset_ads.append({"ad_id": str(ad["ad_id"]), "asset_count": len(lines)})
+                multi_asset_ads.append(
+                    {"ad_id": str(ad["ad_id"]), "asset_count": len(lines)}
+                )
             for line in lines:
                 safe, resolved = resolve_safe_media_path(dataset_dir, line)
                 if safe and resolved is not None and resolved.is_file():
                     rel = resolved.relative_to(dataset_root).as_posix()
                     referenced_paths.setdefault(rel, []).append(str(ad["ad_id"]))
                 else:
-                    missing_media.append({"ad_id": str(ad["ad_id"]), "media_path": line})
+                    missing_media.append(
+                        {"ad_id": str(ad["ad_id"]), "media_path": line}
+                    )
 
     unreferenced_media = sorted(set(media_files) - set(referenced_paths.keys()))
 
@@ -359,7 +419,9 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
             "outcome_groups_with_multiple_snapshots": sum(
                 1 for c in outcomes_per_deliv_event.values() if c > 1
             ),
-            "max_outcome_snapshots_per_group": max(outcomes_per_deliv_event.values(), default=0),
+            "max_outcome_snapshots_per_group": max(
+                outcomes_per_deliv_event.values(), default=0
+            ),
             "sec_reported_after_as_of": sec_reported_after_as_of,
             "sec_settles_after_as_of": sec_settles_after_as_of,
             "sec_numerator_null": sec_num_null,
@@ -367,7 +429,9 @@ def inspect_relationships_and_temporal(dataset_dir: Path) -> dict[str, Any]:
             "sec_groups_with_multiple_snapshots": sum(
                 1 for c in sec_per_deliv_metric.values() if c > 1
             ),
-            "max_sec_snapshots_per_group": max(sec_per_deliv_metric.values(), default=0),
+            "max_sec_snapshots_per_group": max(
+                sec_per_deliv_metric.values(), default=0
+            ),
             "limits_reported_after_as_of": limits_reported_after_as_of,
             "limits_effective_after_as_of": limits_effective_after_as_of,
             "ab_reported_after_as_of": ab_reported_after_as_of,
@@ -400,11 +464,15 @@ def main(argv: list[str] | None = None) -> int:
     summary = {
         "schemas": inspect_sqlite_schemas(args.dataset_dir),
         "csvs": inspect_csvs(args.dataset_dir),
-        "relationships_and_temporal": inspect_relationships_and_temporal(args.dataset_dir),
+        "relationships_and_temporal": inspect_relationships_and_temporal(
+            args.dataset_dir
+        ),
     }
 
     args.out_json.parent.mkdir(parents=True, exist_ok=True)
-    args.out_json.write_text(json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8")
+    args.out_json.write_text(
+        json.dumps(summary, indent=2, default=str) + "\n", encoding="utf-8"
+    )
     print(f"Wrote dataset audit summary to: {args.out_json}")
     return 0
 
