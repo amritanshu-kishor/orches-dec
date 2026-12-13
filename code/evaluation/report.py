@@ -111,6 +111,7 @@ def evaluate(sample: bool = False) -> int:
             "|---|---|---|",
         ]
         failed = 0
+        funded_cases = hold_cases = test_cases = change_cases = 0
         usage = []
         correlations = set()
         with io.BytesIO(trace) as stream:
@@ -123,6 +124,20 @@ def evaluate(sample: bool = False) -> int:
                 usage.extend(t.usage)
                 if problems:
                     failed += 1
+                if plan.allocations_json:
+                    funded_cases += 1
+                else:
+                    hold_cases += 1
+                if any(c.status == "proposed" for c in plan.comparisons_json):
+                    test_cases += 1
+                if any(
+                    not (
+                        c.proposed_change.startswith("Keep the served version.")
+                        or c.proposed_change.startswith("Hold this placement")
+                    )
+                    for c in plan.creative_recommendations_json
+                ):
+                    change_cases += 1
                 g = t.evidence
                 detail = (
                     ", ".join(problems)
@@ -139,7 +154,16 @@ def evaluate(sample: bool = False) -> int:
                     f"| {plan.case_id} | {'FAIL' if problems else 'PASS'} | "
                     f"{detail} Trace {t.correlation_id} |"
                 )
-        lines.append(f"\n{len(plans) - failed}/{len(plans)} passed.")
+        total = len(plans)
+        passed_count = total - failed
+        pass_pct = (100.0 * passed_count / total) if total else 0.0
+        lines.insert(
+            5,
+            f"Evaluation score: {passed_count}/{total} ({pass_pct:.1f}%) · "
+            f"Funded: {funded_cases} · Full hold: {hold_cases} · "
+            f"Proposed tests: {test_cases} · Creative edits/crops: {change_cases}.\n",
+        )
+        lines.append(f"\n{passed_count}/{total} passed.")
         verdicts = ("\n".join(lines) + "\n").encode()
         runtime = usage_report(usage, len(plans), run.csv_sha256, run.run_id).encode()
         atomic(directory / "usage_report.md", runtime)

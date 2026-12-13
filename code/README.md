@@ -1,6 +1,10 @@
 # Campaign Decision Agent
 
-Work at the repository root with `code/` beside the original `dataset/`. Read [architecture and policy decisions](ARCHITECTURE.md) for the five business rules, evidence graph, allocation strategy, evaluator boundaries and security.
+See [browser campaign processing](BATCHES.md) for CSV mapping, API contracts, evaluation, isolation from official publication and export formats. The [Control Center setup](frontend/README.md) includes browser test instructions.
+
+Work at the repository root with `code/` beside the original `dataset/`. Read [architecture and policy decisions](ARCHITECTURE.md) for the five business rules, evidence graph, allocation strategy, evaluator boundaries and security, and [SECURITY.md](../SECURITY.md) for SSRF, secret redaction, HTTP header, XSS, and prompt-injection guardrails. Runtime policy rules, brief templates, and edit tables live in `code/config/` and `code/backend/settings.py`, decoupled from the independent verifier under `code/evaluation/`.
+
+On Windows, run [start.bat](../start.bat) from the repository root to load optional `.env` settings and launch both the FastAPI backend (`127.0.0.1:8000`) and React Control Center (`127.0.0.1:5173`).
 
 ## Setup
 

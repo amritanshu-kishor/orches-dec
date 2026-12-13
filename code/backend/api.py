@@ -11,9 +11,12 @@ from uuid import uuid4
 
 from fastapi import FastAPI, HTTPException, Path, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from . import jobs
 from .agent import Agent, Trace
 from .domain import ID, Brief, Graph, Record
 from .domain import Request as MarketingRequest
@@ -28,11 +31,16 @@ from .history import (
     get_run,
     list_runs,
 )
-from .output import REPORTS, atomic, published_run, report_header
+from .imports import Input, InvalidCSV, Preview, Submission, prepare
+from .output import REPORTS, atomic, published_run, report_header, sha256
 from .provider import ChatVision, Config
+from .security import install_log_redaction
+from .settings import get_settings
 from .store import ROOT, Store, media
 
 logger = logging.getLogger("campaign")
+install_log_redaction(logger)
+install_log_redaction(jobs.logger)
 T = TypeVar("T", bound=Record)
 Dataset = Literal["sample", "scored"]
 MediaType = Literal["image/jpeg", "video/mp4"]
@@ -91,8 +99,9 @@ class CaseEvidence(Record):
 
 
 def create_app(batch: bool = False, *, run_id: str | None = None) -> FastAPI:
+    settings = get_settings()
     batch_run_id = (run_id or uuid4().hex) if batch else None
-    limit = BoundedSemaphore(4)
+    limit = BoundedSemaphore(settings.decision_concurrency)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -102,14 +111,28 @@ def create_app(batch: bool = False, *, run_id: str | None = None) -> FastAPI:
             if not db.ready():
                 raise RuntimeError("archive unavailable")
             app.state.agent = Agent(db, ChatVision(cfg) if cfg.provider == "chat" else None)
-            yield
+            if not batch:
+                app.state.jobs = jobs.Jobs(app.state.agent, REPORTS / "history" / "batches")
+            try:
+                yield
+            finally:
+                if not batch:
+                    app.state.jobs.close()
         finally:
             db.close()
 
     app = FastAPI(
         title="Campaign decisions",
         lifespan=lifespan,
-        responses={status: {"model": ErrorResponse} for status in (404, 422, 429, 503)},
+        responses={status: {"model": ErrorResponse} for status in (404, 409, 413, 422, 429, 503)},
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "X-Run-ID", "X-Content-SHA256"],
     )
 
     def error(
@@ -129,10 +152,17 @@ def create_app(batch: bool = False, *, run_id: str | None = None) -> FastAPI:
     async def correlation(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
+        response: Response
         rid = uuid4().hex
         request.state.rid = rid
         request.state.run_id = None
         try:
+            if request.method == "POST" and request.url.path.startswith("/batches"):
+                length = request.headers.get("content-length", "")
+                if not length.isdigit() or int(length) > settings.max_request_body_bytes:
+                    response = error(request, 413, "invalid_request", "Use a CSV up to 1 MiB.")
+                    response.headers["X-Request-ID"] = rid
+                    return response
             response = await call_next(request)
         except Exception as exc:
             logger.error(
@@ -146,6 +176,15 @@ def create_app(batch: bool = False, *, run_id: str | None = None) -> FastAPI:
             )
             response = error(request, 503, "internal_error", "decision unavailable")
         response.headers["X-Request-ID"] = rid
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
+        if response.status_code >= 400 or request.url.path.startswith(
+            ("/decisions", "/batches", "/evaluation")
+        ):
+            response.headers.setdefault("Cache-Control", "no-store")
         if request.state.run_id:
             response.headers["X-Run-ID"] = request.state.run_id
         return response
@@ -360,7 +399,94 @@ def create_app(batch: bool = False, *, run_id: str | None = None) -> FastAPI:
             raise HTTPException(404, "evaluation unavailable") from exc
         return EvaluationReport(run_id=run.run_id, report=report)
 
+    if not batch:
+        register_batches(app)
     return app
+
+
+class ExportSelection(Record):
+    case_ids: list[ID] | None = Field(default=None, min_length=1, max_length=500)
+
+
+def register_batches(app: FastAPI) -> None:
+    def manager() -> jobs.Jobs:
+        service: jobs.Jobs = app.state.jobs
+        return service
+
+    @app.exception_handler(InvalidCSV)
+    async def invalid_csv(request: Request, exc: InvalidCSV) -> JSONResponse:
+        return JSONResponse(
+            {"error": str(exc), "code": "invalid_csv", "id": request.state.rid}, status_code=422
+        )
+
+    @app.exception_handler(jobs.JobError)
+    async def job_error(request: Request, exc: jobs.JobError) -> JSONResponse:
+        code = {404: "not_found", 409: "conflict", 422: "invalid_request", 429: "busy"}[exc.status]
+        return JSONResponse(
+            {"error": str(exc), "code": code, "id": request.state.rid}, status_code=exc.status
+        )
+
+    @app.post("/batches/validate")
+    def validate_batch(data: Input) -> Preview:
+        return prepare(manager().agent.db, data)[0]
+
+    @app.post("/batches", status_code=202)
+    def submit_batch(data: Submission, request: Request) -> jobs.Batch:
+        result = manager().start(data)
+        request.state.run_id = result.run_id
+        return result
+
+    @app.get("/batches")
+    def batches(
+        limit: Limit = 25,
+        offset: Offset = 0,
+        preview_sha256: Annotated[str | None, Query(pattern=r"^[a-f0-9]{64}$")] = None,
+    ) -> Page[jobs.Summary]:
+        summaries = []
+        for path in manager().root.glob("*/status"):
+            try:
+                batch = jobs.load(path.parent)
+                if preview_sha256 and batch.validation.preview_sha256 != preview_sha256:
+                    continue
+                summaries.append(
+                    jobs.Summary.model_validate(batch.model_dump(exclude={"results", "validation"}))
+                )
+            except jobs.JobError:
+                continue
+        return page(sorted(summaries, key=lambda x: x.timestamp, reverse=True), limit, offset)
+
+    @app.get("/batches/{run_id}")
+    def batch_detail(run_id: RunID, request: Request) -> jobs.Batch:
+        request.state.run_id = run_id
+        return jobs.load(manager().root / run_id)
+
+    @app.get("/batches/{run_id}/cases/{case_id}")
+    def batch_trace(run_id: RunID, case_id: ID, request: Request) -> Trace:
+        batch = batch_detail(run_id, request)
+        row = next((r for r in batch.results if r.case_id == case_id), None)
+        if not row:
+            raise jobs.JobError(404, "Unknown case for this batch")
+        return jobs.replay(manager().root / run_id, row)
+
+    @app.post(
+        "/batches/{run_id}/export",
+        response_class=Response,
+        responses={
+            200: {"content": {"text/csv": {"schema": {"type": "string", "format": "binary"}}}}
+        },
+    )
+    def batch_export(run_id: RunID, selection: ExportSelection, request: Request) -> Response:
+        batch = batch_detail(run_id, request)
+        data = jobs.export(manager().root / run_id, batch, selection.case_ids)
+        name = "client-results" if batch.source == "upload" else batch.source
+        return Response(
+            data,
+            media_type="text/csv",
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}-{run_id}.csv"',
+                "X-Content-SHA256": sha256(data),
+            },
+        )
 
 
 app = create_app()

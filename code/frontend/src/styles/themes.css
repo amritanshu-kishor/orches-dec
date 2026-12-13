@@ -1,0 +1,58 @@
+/* Theme 1: Pitch Black & White — strict monochrome, zero colored accents */
+:root,
+[data-theme="pitch-black"] {
+  --bg: #000000;
+  --surface: #080808;
+  --surface-secondary: #111111;
+  --text-primary: #ffffff;
+  --text-secondary: #a0a0a0;
+  --border: #252525;
+  --accent: #ffffff;
+  --accent-foreground: #000000;
+  --muted: #181818;
+
+  --chart-1: #ffffff;
+  --chart-2: #8a8a8a;
+  --chart-3: #4a4a4a;
+  --chart-grid: #1c1c1c;
+
+  --status-confirmed-bg: #ffffff;
+  --status-confirmed-fg: #000000;
+  --status-pending-bg: #171717;
+  --status-pending-fg: #d4d4d4;
+  --status-unavailable-bg: #0e0e0e;
+  --status-unavailable-fg: #888888;
+  --status-partial-bg: #242424;
+  --status-partial-fg: #f0f0f0;
+  --status-projected-bg: #1c1c1c;
+  --status-projected-fg: #e5e5e5;
+}
+
+/* Theme 2: Charcoal & Beige — warm neutral minimalist palette */
+[data-theme="charcoal-beige"] {
+  --bg: #20211f;
+  --surface: #292a26;
+  --surface-secondary: #30312d;
+  --text-primary: #e8ddc8;
+  --text-secondary: #a6a18f;
+  --border: #45443d;
+  --accent: #e8ddc8;
+  --accent-foreground: #20211f;
+  --muted: #353630;
+
+  --chart-1: #e8ddc8;
+  --chart-2: #a6a18f;
+  --chart-3: #6c695c;
+  --chart-grid: #383933;
+
+  --status-confirmed-bg: #e8ddc8;
+  --status-confirmed-fg: #20211f;
+  --status-pending-bg: #363731;
+  --status-pending-fg: #d2c8b2;
+  --status-unavailable-bg: #2c2d29;
+  --status-unavailable-fg: #8f8a79;
+  --status-partial-bg: #40413a;
+  --status-partial-fg: #e8ddc8;
+  --status-projected-bg: #383933;
+  --status-projected-fg: #ddd2bc;
+}

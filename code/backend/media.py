@@ -90,121 +90,12 @@ class ClearanceRule:
     served_window: bool = False
 
 
-PICKUP_COPY = r"order.*(?:in|with) the (?:starbucks )?app.*(?:pick[ -]?up time|pick a time)"
-RULES = {
-    "maximum 4-second": ClearanceRule(visual="order ahead", asset_format="video", max_play_ms=4000),
-    "visible working pickup-time": ClearanceRule(
-        visual="pickup-time selector", asset_format="video"
-    ),
-    "cast-led opening": ClearanceRule(visual="samsung presents"),
-    "explicitly labeled quick share": ClearanceRule(visual="quick share.*fold8 screen"),
-    "unpriced bring": ClearanceRule(visual="same phones", forbidden_visual="starting price"),
-    "price-led slot": ClearanceRule(visual="monthly starting price.*4 lines"),
-    "original group-chat": ClearanceRule(visual="group-chat shift", cue_before="build prompt"),
-    "populated weekly": ClearanceRule(visual="populated weekly"),
-    "forward-facing": ClearanceRule(visual="forward-facing.*training camp caption"),
-    "side-on view": ClearanceRule(visual="side-on view.*blue open-ear clip"),
-    "actual automation": ClearanceRule(visual="automation setup.*trigger fields"),
-    "generated draft": ClearanceRule(visual="release notes draft.*highlights"),
-    "example checkout": ClearanceRule(
-        visual="checkout with payment-method list", destination="test-mode"
-    ),
-    "purple payment": ClearanceRule(visual="purple payment", destination="test-mode"),
-    "green-sweater": ClearanceRule(visual="green-sweater.*laptop out of frame"),
-    "open laptop": ClearanceRule(visual="presenter at open laptop", cue_before_ms=1000),
-    "train rider": ClearanceRule(visual="train rider holding bar", cue_before_ms=1000),
-    "legible salted": ClearanceRule(visual="salted caramel.*wrapper", cue_before_ms=1000),
-    "general engineering": ClearanceRule(
-        visual="general edition",
-        forbidden_visual="financial services edition",
-        destination="advertised PDF",
-    ),
-    "only the financial": ClearanceRule(
-        visual="financial services edition", destination="advertised PDF"
-    ),
-    "written anchoring": ClearanceRule(
-        visual="written anchoring safety headline", copy=r"check.*dresser model"
-    ),
-    "demonstration inventory": ClearanceRule(visual="tilted dresser.*open drawers"),
-    "dark device hero is": ClearanceRule(visual="dark device hero"),
-    "light silver": ClearanceRule(visual="light silver device hero"),
-    "only the english": ClearanceRule(copy_language="English"),
-    "telugu body": ClearanceRule(copy_language="Telugu"),
-    "white sku display": ClearanceRule(visual="white upper.*contrasting swoosh"),
-    "black sku placement": ClearanceRule(visual="all-black shoe"),
-    "shared meal table": ClearanceRule(visual="shared meal table"),
-    "pantry-restock": ClearanceRule(visual="solo kitchen"),
-    "caption-only": ClearanceRule(copy=PICKUP_COPY, cta="Install Now", asset_format="text"),
-    "seattle mobile video clearance": ClearanceRule(
-        visual="pickup-time selector",
-        copy=PICKUP_COPY,
-        asset_format="video",
-        destination="unchanged",
-        served_window=True,
-    ),
-    "ownership breakdown": ClearanceRule(
-        visual="clearer ownership.*team, project or key", cta="Learn More"
-    ),
-    "provider-monitoring": ClearanceRule(visual="provider and model", cta="Request a demo"),
-    "single served": ClearanceRule(
-        visual="single cocoa-topped", forbidden_visual="two matcha", asset_format="still"
-    ),
-    "both matcha": ClearanceRule(visual="two matcha.*green-topped", asset_format="still"),
-    "exactly one image": ClearanceRule(
-        visual="dark-red.*hand.*camera cutout", asset_format="still"
-    ),
-    "swipe inventory": ClearanceRule(
-        visual="dark-red.*hand", cover="several case colors", asset_format="carousel"
-    ),
-    "silent graphic": ClearanceRule(
-        visual="graphic gift promise.*search cadbury secret santa",
-        asset_format="video",
-        cue_before_ms=1000,
-    ),
-    "talent window": ClearanceRule(
-        visual="live presenter.*gift message board.*postal service sign"
-    ),
-    "consideration page uses": ClearanceRule(
-        copy=r"kangoo e-tech electric.*route", cta="Learn More", destination="consideration page"
-    ),
-    "direct-booking": ClearanceRule(
-        visual="kangoo e-tech electric",
-        copy=r"participating renault dealer",
-        cta="Book Now",
-        destination="dealer calendar",
-    ),
-    "football-season": ClearanceRule(
-        visual="football season", copy=r"first session", asset_format="still"
-    ),
-    "views-without": ClearanceRule(visual="cut the bullspend", copy=r"views and no conversions"),
-    "apple watch": ClearanceRule(visual="apple watch close-up"),
-    "first app order browsing": ClearanceRule(
-        visual="woman with phone", copy=r"browse.*first app order", asset_format="still"
-    ),
-    "weekend retailer": ClearanceRule(
-        visual="animated holiday group", copy=r"weekend.*retailer", asset_format="video"
-    ),
-    "early-access": ClearanceRule(
-        visual="two models by stereo", copy=r"early-access", asset_format="still"
-    ),
-    "battle royale": ClearanceRule(visual="battle royale", copy=r"battle royale"),
-    "cost and capacity": ClearanceRule(copy=r"sizing.*cost and capacity"),
-    "ai factory build": ClearanceRule(copy=r"ai factory.*infrastructure"),
-    "quietcomfort": ClearanceRule(visual="coastal headphones", copy=r"quietcomfort"),
-    "scheduled-post": ClearanceRule(copy=r"scheduled post preview.*checklist", asset_format="text"),
-    "country home": ClearanceRule(visual="open house play rooms", copy=r"country home"),
-    "cozy cottage": ClearanceRule(copy=r"cozy cottage"),
-    "parbhani": ClearanceRule(visual="parbhani.*storefront", copy=r"parbhani"),
-    "airpods max": ClearanceRule(visual="airpods max 2"),
-    "first sandbox": ClearanceRule(copy=r"sandbox.*draft.*published"),
-    "festive get": ClearanceRule(
-        visual="festive animated dancers", copy=r"getting together.*multipack", asset_format="video"
-    ),
-    "panchvati": ClearanceRule(visual="blue amul storefront", copy=r"panchvati|पंचवटी"),
-    "calendar-first": ClearanceRule(
-        copy=r"open on the calendar", forbidden_copy="checklist", asset_format="text"
-    ),
-    "open-ear earbuds": ClearanceRule(visual="open-ear.*earbuds", asset_format="still"),
+_RULES_CONFIG = json.loads(
+    (Path(__file__).resolve().parents[1] / "config" / "clearance_rules.json").read_text("utf8")
+)
+PICKUP_COPY: str = str(_RULES_CONFIG["pickup_copy_pattern"])
+RULES: dict[str, ClearanceRule] = {
+    label: ClearanceRule(**spec) for label, spec in _RULES_CONFIG["rules"].items()
 }
 
 

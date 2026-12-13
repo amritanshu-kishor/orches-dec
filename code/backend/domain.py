@@ -248,6 +248,8 @@ class Performance(Placement):
     cost_per_outcome: float | None
     outcomes_per_100_usd: float | None
     contribution_per_unit: float | None
+    incentive_cost_usd: float | None = Field(default=None, exclude_if=lambda v: v is None)
+    net_contribution_per_unit: float | None = Field(default=None, exclude_if=lambda v: v is None)
     net_per_dollar: float | None
     projected_outcomes: int | None
     quote_usd: float | None

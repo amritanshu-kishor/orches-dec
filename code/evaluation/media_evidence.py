@@ -1,21 +1,99 @@
 """Reconstruct inspections from assets and source rows without the agent's media policy."""
 
 import hashlib
+import json
 import re
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import Protocol
 
 import cv2
 import numpy as np
 
 from backend.domain import Delivery, Graph, Segment
-from backend.media import INDEX, RULES, Asset, ClearanceRule, Inspection
 from backend.store import media
+
+VISUAL_CUES: dict[str, dict[str, str]] = json.loads(
+    Path(__file__).with_name("visual_cues.json").read_text("utf8")
+)
+
+
+class AssetView(Protocol):
+    @property
+    def sha256(self) -> str: ...
+    @property
+    def width(self) -> int: ...
+    @property
+    def height(self) -> int: ...
+    @property
+    def cues(self) -> dict[int, str]: ...
+
+
+class InspectionView(Protocol):
+    @property
+    def assets(self) -> Sequence[AssetView]: ...
+    @property
+    def visible(self) -> str: ...
+    @property
+    def copy_language(self) -> str: ...
+    @property
+    def clearance(self) -> str | None: ...
+    @property
+    def eligible(self) -> bool: ...
+    @property
+    def segments(self) -> list[str]: ...
+    @property
+    def clearance_failures(self) -> tuple[str, ...]: ...
+
+
+@dataclass(frozen=True)
+class VerifiedAsset:
+    sha256: str
+    width: int
+    height: int
+    cues: dict[int, str]
+
+
+@dataclass(frozen=True)
+class VerifiedInspection:
+    assets: list[VerifiedAsset]
+    visible: str
+    copy_language: str
+    clearance: str | None
+    eligible: bool
+    segments: list[str]
+    clearance_failures: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class VerifiedRule:
+    visual: str | None = None
+    forbidden_visual: str | None = None
+    cover: str | None = None
+    copy: str | None = None
+    forbidden_copy: str | None = None
+    copy_language: str | None = None
+    cta: str | None = None
+    asset_format: str | None = None
+    destination: str | None = None
+    cue_before_ms: int | None = None
+    cue_before: str | None = None
+    max_play_ms: int | None = None
+    served_window: bool = False
+
+
+_EVAL_RULES_CONFIG = json.loads(Path(__file__).with_name("clearance_rules.json").read_text("utf8"))
+PICKUP_COPY_PATTERN: str = str(_EVAL_RULES_CONFIG["pickup_copy_pattern"])
+CLEARANCE_RULES: dict[str, VerifiedRule] = {
+    label: VerifiedRule(**spec) for label, spec in _EVAL_RULES_CONFIG["rules"].items()
+}
 
 
 @lru_cache(maxsize=160)
-def asset_metadata(path: Path, fingerprint: str) -> Asset:
-    cues = {int(position): note for position, note in INDEX.get(fingerprint, {}).items()}
+def asset_metadata(path: Path, fingerprint: str) -> VerifiedAsset:
+    cues = {int(position): note for position, note in VISUAL_CUES.get(fingerprint, {}).items()}
     if path.suffix.lower() == ".jpg":
         decoded = cv2.imdecode(np.frombuffer(path.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
         if decoded is None:
@@ -34,7 +112,7 @@ def asset_metadata(path: Path, fingerprint: str) -> Asset:
                     raise ValueError("unreadable video cue")
         finally:
             stream.release()
-    return Asset(sha256=fingerprint, width=width, height=height, cues=cues)
+    return VerifiedAsset(sha256=fingerprint, width=width, height=height, cues=cues)
 
 
 def copy_language(copy: str) -> str:
@@ -67,7 +145,7 @@ def copy_language(copy: str) -> str:
     )
 
 
-def destination_matches(rule: ClearanceRule, controls: list[str], instruction: str) -> bool:
+def destination_matches(rule: VerifiedRule, controls: list[str], instruction: str) -> bool:
     required = rule.destination
     if required is None:
         return True
@@ -91,7 +169,7 @@ def destination_matches(rule: ClearanceRule, controls: list[str], instruction: s
 
 
 def mismatches(
-    rule: ClearanceRule,
+    rule: VerifiedRule,
     media_format: str,
     served: list[tuple[int, int, str]],
     playback: list[Segment],
@@ -156,7 +234,7 @@ def mismatches(
     return problems
 
 
-def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> Inspection:
+def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> VerifiedInspection:
     ad = graph.ads[delivery.ad_id]
     key = delivery.delivery_id
     paths = media(root, ad)
@@ -194,8 +272,10 @@ def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> Inspection
     instruction = limit.reason.casefold() if limit else ""
     question = graph.request.question.casefold()
     explicit = re.search(r"shipped creative to use ([^.]+)", question)
-    limit_rules = {name: rule for name, rule in RULES.items() if name in instruction}
-    client_rules = {name: rule for name, rule in RULES.items() if explicit and name in explicit[1]}
+    limit_rules = {name: rule for name, rule in CLEARANCE_RULES.items() if name in instruction}
+    client_rules = {
+        name: rule for name, rule in CLEARANCE_RULES.items() if explicit and name in explicit[1]
+    }
     rules = limit_rules | client_rules
     errors = {"unverified asset"} if any(not asset.cues for asset in assets) else set()
     if (explicit and not client_rules) or ("signed trafficking" in instruction and not limit_rules):
@@ -206,10 +286,10 @@ def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> Inspection
         if any("different address" in note.casefold() for _, _, note in served):
             rules[
                 "Full image displays Waluj Mahanagar, Sambhajinagar instead of the requested store"
-            ] = ClearanceRule(forbidden_visual="different address")
+            ] = VerifiedRule(forbidden_visual="different address")
     elif "top 76%" in instruction or "top 76%" in question:
         rules["Display only top 76% to remove the Waluj Mahanagar, Sambhajinagar address"] = (
-            ClearanceRule(
+            VerifiedRule(
                 visual="blue amul storefront",
                 copy=r"panchvati|पंचवटी",
                 asset_format="still",
@@ -222,7 +302,7 @@ def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> Inspection
         errors.update(mismatches(rule, media_format, served, playback, copy, cta, language))
         if not destination_matches(rule, controls, instruction):
             errors.add("unverified destination")
-    return Inspection(
+    return VerifiedInspection(
         assets=assets,
         visible=observation,
         copy_language=language,
@@ -231,3 +311,24 @@ def inspect_evidence(root: Path, graph: Graph, delivery: Delivery) -> Inspection
         segments=[row.segment_report_id for row in playback],
         clearance_failures=tuple(sorted(errors)),
     )
+
+
+def matching_inspections(
+    expected: Mapping[str, VerifiedInspection], observed: Mapping[str, InspectionView]
+) -> bool:
+    if set(expected) != set(observed):
+        return False
+    for key, lhs in expected.items():
+        rhs = observed[key]
+        if (
+            [(a.sha256, a.width, a.height, a.cues) for a in lhs.assets]
+            != [(a.sha256, a.width, a.height, a.cues) for a in rhs.assets]
+            or lhs.visible != rhs.visible
+            or lhs.copy_language != rhs.copy_language
+            or lhs.clearance != rhs.clearance
+            or lhs.eligible != rhs.eligible
+            or lhs.segments != rhs.segments
+            or lhs.clearance_failures != rhs.clearance_failures
+        ):
+            return False
+    return True

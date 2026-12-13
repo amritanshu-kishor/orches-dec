@@ -9,7 +9,7 @@ description = "Campaign Decision Agent (CDA) for HackerRank Orchestrate December
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "pydantic>=2.9.0,<3.0.0",
+    "pydantic>=2.12.0,<3.0.0",
     "pandas>=2.2.0,<3.0.0",
     "fastapi>=0.115.0,<1.0.0",
     "httpx>=0.27,<1",
@@ -30,7 +30,8 @@ where = ["."]
 include = ["backend*", "evaluation*"]
 
 [tool.setuptools.package-data]
-backend = ["observations.json"]
+backend = ["observations.json", "../config/*.json"]
+evaluation = ["visual_cues.json", "clearance_rules.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

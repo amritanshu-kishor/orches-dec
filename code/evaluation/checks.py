@@ -27,7 +27,7 @@ from backend.domain import (
 from backend.store import Store
 
 from .claim_checks import check_citations, check_rationale
-from .media_evidence import inspect_evidence
+from .media_evidence import inspect_evidence, matching_inspections
 from .recommendation_checks import (
     audit_completed,
     audit_peer_creative,
@@ -254,19 +254,49 @@ def check_metrics(g: Graph, m: Performance, errors: list[str]) -> tuple[float, i
         errors.append("secondary observation window")
     price = None
     contribution = r.outcome_value_usd
+    signed = (
+        re.search(r"Contribution is \$([\d.]+) per qualifying", limit.reason) if limit else None
+    )
     if limit and (
         "indivisible booking" in limit.reason or "Signed account finance" in limit.reason
     ):
         price = limit.max_spend_usd
-        match = re.search(r"Contribution is \$([\d.]+)", limit.reason)
-        if match and r.incentive_cost_usd is not None:
-            contribution = round(float(match[1]) - r.incentive_cost_usd, 6)
-    if "terms published and effective" in r.question:
+    dated = re.search(r"terms published and effective on ([\d-]+)", r.question)
+    if dated and dated[1] <= r.as_of.isoformat():
         term = re.search(
             r"\$(\d+)(?: per qualifying unit)? for " + re.escape(d.ad_id) + r"\b", r.question
         )
-        if term:
-            contribution = float(term[1])
+        contribution = float(term[1]) if term else None
+    if signed:
+        contribution = float(signed[1])
+    incentive = r.incentive_cost_usd if contribution is not None else None
+    adjusted = (
+        Fraction(str(contribution)) - Fraction(str(incentive or 0))
+        if contribution is not None
+        else None
+    )
+    historical_net = (
+        n * adjusted - Fraction(cost, 100) if n is not None and adjusted is not None else None
+    )
+    historical_rate = (
+        float(round(historical_net * 100 / cost, 4))
+        if historical_net is not None and cost
+        else None
+    )
+    if (
+        m.contribution_per_unit,
+        m.incentive_cost_usd,
+        m.net_contribution_per_unit,
+        m.net_per_dollar,
+    ) != (
+        contribution,
+        incentive,
+        float(adjusted) if adjusted is not None and incentive is not None else None,
+        historical_rate,
+    ):
+        errors.append("incentive-adjusted contribution or historical net per dollar")
+    if signed and limit and limit.limit_id not in m.evidence:
+        errors.append("missing signed contribution reference")
     forecast = money(price) * n // cost if price and cost and n is not None else None
     measured = forecast if price else n
     val: float | None
@@ -275,11 +305,13 @@ def check_metrics(g: Graph, m: Performance, errors: list[str]) -> tuple[float, i
     elif r.objective == Goal.MAX:
         val = measured
     else:
-        val = (
-            round(measured * contribution - (price or cost / 100), 4)
-            if measured is not None and contribution is not None
-            else None
-        )
+        val = float(round(historical_net, 4)) if historical_net is not None else None
+        if price:
+            val = (
+                float(round(forecast * adjusted - Fraction(str(price)), 4))
+                if forecast is not None and adjusted is not None
+                else None
+            )
     if (val, forecast, price) != (m.primary.value, m.projected_outcomes, m.quote_usd):
         errors.append("primary value")
     if val is not None and m.primary.status != (State.FORECAST if price else State.FINAL):
@@ -418,8 +450,29 @@ def check_fixed_menu_projection(
             errors.append("fixed-menu secondary forecast mismatch")
 
 
-def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
+def check(
+    db: Store,
+    r: Request,
+    t: Trace,
+    p: Plan,
+    *,
+    request_source: str | None = None,
+    passed: list[str] | None = None,
+) -> list[str]:
     errors: list[str] = []
+    checkpoint = 0
+
+    def finish_group(name: str) -> None:
+        nonlocal checkpoint
+        if passed is not None and len(errors) == checkpoint:
+            passed.append(name)
+        checkpoint = len(errors)
+
+    if request_source is None:
+        original = db.cases[r.case_id]
+        if original.incentive_cost_usd != r.incentive_cost_usd:
+            errors.append("request incentive mismatch")
+            r = r.model_copy(update={"incentive_cost_usd": original.incentive_cost_usd})
     g = archive(db, r)
     if g != t.evidence:
         errors.append("source graph or cutoff")
@@ -428,7 +481,7 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
     if not t.steps or t.steps[-1].stage.value != "check provenance and reconcile":
         errors.append("execution incomplete")
     view = {k: inspect_evidence(db.root, g, d) for k, d in g.deliveries.items()}
-    if view != t.inspections:
+    if not matching_inspections(view, t.inspections):
         errors.append("asset hash or window")
     refs = {
         r.case_id,
@@ -442,7 +495,9 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
         *[a.comparison_id for a in g.arms],
         *[limit.limit_id for limit in g.limits],
     }
-    errors.extend(check_citations(g, view, p, sample=r.case_id in db.samples))
+    errors.extend(
+        check_citations(g, view, p, sample=r.case_id in db.samples, request_source=request_source)
+    )
     if any(not set(m.evidence) <= refs for m in p.decision_metrics_json):
         errors.append("unknown metric reference")
     if any(
@@ -453,6 +508,7 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
         for m in p.decision_metrics_json
     ):
         return sorted(set(errors + ["metric source links"]))
+    finish_group("Source records, cutoff, assets and citations")
     if "new still-image" in r.question and not any(
         c.ad_variant_id is None and c.element == "new still-image brief"
         for c in p.creative_recommendations_json
@@ -473,6 +529,7 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
         for c in p.creative_recommendations_json
     ):
         errors.append("missing peer creative")
+    finish_group("Placement reasons, rationale and requested recommendations")
     completed = {a.comparison_id for a in g.arms}
     if Counter(completed) != Counter(
         x.comparison_id for x in p.comparisons_json if x.status == "analyzed"
@@ -511,6 +568,7 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
                     p.unallocated_budget_usd,
                 ):
                     errors.append("trial feasibility")
+    finish_group("Comparison coverage, claims and experiment terms")
     budget = money(r.budget_usd)
     actual = {
         (a.scope.scope_id, a.ad_variant_id): money(a.allocation_usd) for a in p.allocations_json
@@ -604,4 +662,5 @@ def check(db: Store, r: Request, t: Trace, p: Plan) -> list[str]:
                     break
     if actual != expected:
         errors.append("eligibility, caps or objective order")
+    finish_group("Metrics, secondary limits, eligibility and budget")
     return sorted(set(errors))

@@ -26,6 +26,7 @@ def ratio(n: float | None, d: float | None, m: int = 1) -> float | None:
 
 
 def unit_value(r: Request, ad: str, limit: Limit | None) -> float | None:
+    """Resolve the source contribution before any request-level incentive."""
     value = r.outcome_value_usd
     terms = re.search(
         r"contribution terms published and effective on ([\d-]+) are ([^.]+)", r.question
@@ -36,14 +37,9 @@ def unit_value(r: Request, ad: str, limit: Limit | None) -> float | None:
             for v, a in re.findall(r"\$([\d.]+)(?: per qualifying unit)? for (ad_\d+)", terms[2])
         }
         value = values.get(ad)
-    if r.incentive_cost_usd is not None:
-        signed = re.search(
-            r"Contribution is \$([\d.]+) per qualifying", limit.reason if limit else ""
-        )
-        if signed:
-            value = float(signed[1])
-        if value is not None:
-            value = round(value - r.incentive_cost_usd, 6)
+    signed = re.search(r"Contribution is \$([\d.]+) per qualifying", limit.reason if limit else "")
+    if signed:
+        value = float(signed[1])
     return value
 
 
@@ -180,8 +176,10 @@ def measure(g: Graph, ds: list[Delivery]) -> Performance:
         ss = State.SHORT
     spend = round(sum(x.spend_usd for x in ds), 2)
     cpo = ratio(spend, n)
-    value = unit_value(r, d.ad_id, cap)
-    net = round(n * value - spend, 4) if n is not None and value is not None else None
+    gross = unit_value(r, d.ad_id, cap)
+    incentive = r.incentive_cost_usd if gross is not None else None
+    value = Decimal(str(gross)) - Decimal(str(incentive or 0)) if gross is not None else None
+    net = n * value - Decimal(str(spend)) if n is not None and value is not None else None
     quote = (
         cap.max_spend_usd
         if cap and re.search("indivisible booking|Signed account finance terms", cap.reason)
@@ -196,15 +194,13 @@ def measure(g: Graph, ds: list[Delivery]) -> Performance:
     if r.objective == Goal.MAX:
         primary = projected if quote else n
     if r.objective == Goal.NET:
-        primary = (
-            net
-            if quote is None
-            else (
-                round(projected * value - quote, 2)
+        primary = float(round(net, 4)) if net is not None else None
+        if quote is not None:
+            primary = (
+                float(round(projected * value - Decimal(str(quote)), 4))
                 if projected is not None and value is not None
                 else None
             )
-        )
     ps = os
     if os == State.FINAL:
         if primary is None:
@@ -282,8 +278,14 @@ def measure(g: Graph, ds: list[Delivery]) -> Performance:
         conversion_pct={k: ratio(n, v, 100) for k, v in funnel.items()},
         cost_per_outcome=cpo,
         outcomes_per_100_usd=ratio(n, spend, 100),
-        contribution_per_unit=value,
-        net_per_dollar=ratio(net, spend),
+        contribution_per_unit=gross,
+        incentive_cost_usd=incentive,
+        net_contribution_per_unit=float(value)
+        if incentive is not None and value is not None
+        else None,
+        net_per_dollar=(
+            float(round(net / Decimal(str(spend)), 4)) if net is not None and spend else None
+        ),
         quote_usd=quote,
         projected_outcomes=projected,
         evidence=refs,

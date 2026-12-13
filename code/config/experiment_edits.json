@@ -1,0 +1,73 @@
+{
+  "edits": [
+    {
+      "key": "size cue",
+      "proposed_edit": "Lead with ‘Check your size before choosing a pair.’"
+    },
+    {
+      "key": "size message",
+      "proposed_edit": "Ask buyers to check fit against the size chart in the first line."
+    },
+    {
+      "key": "larger product crop",
+      "proposed_edit": "Enlarge the oolong cup within the existing frame."
+    },
+    {
+      "key": "single-cup",
+      "proposed_edit": "Use two identical oolong cups instead of one with flavor unchanged."
+    },
+    {
+      "key": "workspace prompt",
+      "proposed_edit": "Start with ‘Preview your post and verify both channels before scheduling.’"
+    },
+    {
+      "key": "cost-ownership",
+      "proposed_edit": "Open with ‘Which project owns this AI bill?’"
+    },
+    {
+      "key": "four eligible",
+      "proposed_edit": "Ask ‘Do you have four eligible phones?’ before the current message."
+    },
+    {
+      "key": "phone model",
+      "proposed_edit": "Open with ‘Check your phone model before choosing a colour.’"
+    },
+    {
+      "key": "electric van",
+      "proposed_edit": "Add ‘Book the electric trim with a participating dealer.’"
+    },
+    {
+      "key": "poster",
+      "proposed_edit": "Move the participating poster instruction to the first overlay."
+    },
+    {
+      "key": "model check",
+      "proposed_edit": "Start with ‘Check your dresser model before requesting a kit.’"
+    },
+    {
+      "key": "model-check",
+      "proposed_edit": "Start with ‘Check your dresser model before requesting a kit.’"
+    },
+    {
+      "key": "general guide",
+      "proposed_edit": "Open with ‘Platform engineering leads, see how to tame API sprawl.’"
+    },
+    {
+      "key": "general-guide",
+      "proposed_edit": "Open with ‘Platform engineering leads, see how to tame API sprawl.’"
+    },
+    {
+      "key": "starter tests",
+      "proposed_edit": "Add ‘Run the assigned starter tests before submitting your change.’"
+    },
+    {
+      "key": "verification",
+      "proposed_edit": "Use ‘Check the workflow output against the expected result before finishing.’",
+      "requires_question_token": "sandbox"
+    },
+    {
+      "key": "free delivery",
+      "proposed_edit": "Add one approved first-order delivery line without a new discount."
+    }
+  ]
+}

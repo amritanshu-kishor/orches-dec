@@ -1,7 +1,9 @@
 """Evidence citations and claim assembly, without generative record identifiers."""
 
+import json
 import re
 from datetime import date
+from pathlib import Path
 
 from .domain import Allocation, Comparison, Creative, Goal, Graph, Outcome, Performance, Ref, State
 from .media import Inspection
@@ -9,7 +11,9 @@ from .metrics import ratio
 from .temporal import status
 
 
-def references(g: Graph, views: dict[str, Inspection], sample: bool) -> list[Ref]:
+def references(
+    g: Graph, views: dict[str, Inspection], sample: bool, request_source: str | None = None
+) -> list[Ref]:
     r = g.request
     refs = []
 
@@ -17,7 +21,7 @@ def references(g: Graph, views: dict[str, Inspection], sample: bool) -> list[Ref
         refs.append(Ref(source=source, source_id=key, detail=detail))
 
     link(
-        ("sample_" if sample else "") + "marketing_requests.csv",
+        request_source or ("sample_" if sample else "") + "marketing_requests.csv",
         r.case_id,
         f"{r.objective.value} on {r.success_event}, ${r.budget_usd:g} by "
         f"{r.decision_deadline}. {r.secondary_metric} {r.secondary_operator} "
@@ -348,19 +352,15 @@ def recommendations(
                 )
         if details:
             ref += " " + " | ".join(details)
+        cue_note = (
+            f"Preserve the required cue ({v.clearance})." if v.clearance and v.eligible else ""
+        )
         results.append(
             Creative(
                 ad_variant_id=a.ad_id,
                 element="served creative and copy",
                 reference=ref,
-                proposed_change=action
-                + " "
-                + (
-                    (f"Preserve the required cue ({v.clearance}). ")
-                    if v.clearance and v.eligible
-                    else ""
-                )
-                + change,
+                proposed_change=" ".join(part for part in (action, cue_note, change) if part),
                 evidence=m.evidence + v.segments,
             )
         )
@@ -385,18 +385,15 @@ def recommendations(
             )
         )
         if "new still-image" in g.request.question:
-            if "loading bay" not in reference:
-                raise ValueError("unverified scene")
-            angle = (
-                f"Show the Kangoo E-Tech Electric at a {base.market} loading bay with a "
-                "fleet owner "
-                "checking tomorrow’s route. Borrow the work setting, omit the peer grant. "
-                "Headline ‘Will the electric Kangoo fit your daily route?’ "
-                "Copy ‘Bring your route to a participating dealer and try the E-Tech Electric.’ "
-                "CTA ‘Book Now’. Naming the trim should help operators self-qualify "
-                "before booking. "
-                "Test against the funded ad on attended drives and no-shows before rollout."
+            templates = json.loads(
+                (
+                    Path(__file__).resolve().parents[1] / "config" / "creative_brief_templates.json"
+                ).read_text("utf8")
             )
+            brief_spec = templates["new_still_image_brief"]
+            if brief_spec["required_peer_scene"] not in reference:
+                raise ValueError("unverified scene")
+            angle = str(brief_spec["template"]).format(market=base.market)
             results.append(
                 Creative(
                     ad_variant_id=None,

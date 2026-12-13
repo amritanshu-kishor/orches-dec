@@ -2,13 +2,15 @@
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 
 from backend.domain import Arm, Comparison, Creative, Goal, Graph, Performance, Plan, State
-from backend.media import RULES, Inspection
 
 from .claim_checks import benchmark_claims, divided, missing
+from .media_evidence import CLEARANCE_RULES, InspectionView
+from .source_terms import quoted_slots
 
 
 @dataclass(frozen=True)
@@ -153,7 +155,7 @@ def verifies_randomized_delivery(record: Arm) -> bool:
 
 
 def audit_completed(
-    g: Graph, views: dict[str, Inspection], metrics: list[Performance], c: Comparison
+    g: Graph, views: Mapping[str, InspectionView], metrics: list[Performance], c: Comparison
 ) -> list[str]:
     groups: dict[str, list[Arm]] = defaultdict(list)
     for arm in g.arms:
@@ -367,15 +369,35 @@ def required_deliverables(g: Graph, p: Plan) -> list[str]:
             text,
         )
     )
+    sensitivity_only = bool(
+        re.search(
+            r"\bstress[- ]test\b[^.?!]*one additional \w+ in the same cohort|"
+            r"\btest whether (?:a second|one (?:more|additional))\b[^.?!]*"
+            r"\bin(?:side)? the same reviewed (?:sample|cohort)\b",
+            text,
+        )
+    )
+    allowed_test = follow_up or bool(
+        quoted_slots(g, p.unallocated_budget_usd)
+        or re.search(
+            r"\bnext (?:creative )?test\b|\bfollow-up\b|\brerun\b|"
+            r"\ba/b (?:test|design|experiment)\b|\bdraft creative question\b|"
+            r"\brevise the comparison\b|\bclean comparison\b|\binconclusive\b|"
+            r"\bshipped creative\b|\bif we test\b|"
+            r"\bopening[- ](?:shot|copy|line)?\s*(?:test|experiment)\b|"
+            r"\bprice the\b[^.?!]{0,40}\bexperiment\b|\bwants a [^?!.]{0,30}\btest\b",
+            text,
+        )
+    )
     issues = []
     if follow_up and not proposals:
         issues.append("missing requested follow-up test")
-    if (
-        re.search(r"\bstress[- ]test\b[^.?!]*one additional \w+ in the same cohort", text)
-        and not follow_up
-        and proposals
-    ):
+    if sensitivity_only and not follow_up and proposals:
         issues.append("sensitivity presented as experiment")
+    if proposals and "no other asset changes are approved" in text:
+        issues.append("unapproved creative change")
+    elif proposals and not sensitivity_only and not allowed_test:
+        issues.append("unjustified proposed experiment")
     if (
         follow_up
         and proposals
@@ -392,7 +414,9 @@ def required_deliverables(g: Graph, p: Plan) -> list[str]:
     return issues
 
 
-def audit_served_creative(g: Graph, views: dict[str, Inspection], p: Plan, c: Creative) -> bool:
+def audit_served_creative(
+    g: Graph, views: Mapping[str, InspectionView], p: Plan, c: Creative
+) -> bool:
     for m in p.decision_metrics_json:
         key = m.delivery_ids[0]
         if m.ad_variant_id != c.ad_variant_id or key not in c.evidence:
@@ -459,7 +483,9 @@ def audit_served_creative(g: Graph, views: dict[str, Inspection], p: Plan, c: Cr
     return False
 
 
-def audit_peer_creative(g: Graph, views: dict[str, Inspection], p: Plan, c: Creative) -> bool:
+def audit_peer_creative(
+    g: Graph, views: Mapping[str, InspectionView], p: Plan, c: Creative
+) -> bool:
     cited = set(c.evidence)
     metrics = [m for m in p.decision_metrics_json if set(m.evidence) <= cited]
     for peer in (m for m in metrics if g.ads[m.ad_variant_id].ad_source == "peer"):
@@ -520,7 +546,7 @@ def supports_opening_cue(g: Graph, key: str, ms: int, cue: str, evidence: set[st
         and rule.asset_format == "video"
         and rule.visual
         and re.search(rule.visual, cue, re.I)
-        for label, rule in RULES.items()
+        for label, rule in CLEARANCE_RULES.items()
     )
     return approved and any(
         row.delivery_id == key
@@ -530,7 +556,9 @@ def supports_opening_cue(g: Graph, key: str, ms: int, cue: str, evidence: set[st
     )
 
 
-def audit_proposed(g: Graph, views: dict[str, Inspection], p: Plan, c: Comparison) -> list[str]:
+def audit_proposed(
+    g: Graph, views: Mapping[str, InspectionView], p: Plan, c: Comparison
+) -> list[str]:
     r = g.request
     question = r.question.lower()
     opening = "what to bring into the opening of a later test" in question

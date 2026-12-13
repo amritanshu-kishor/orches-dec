@@ -1,11 +1,13 @@
 """Read signed slot terms, test timing, and matched-arm designs."""
 
+import json
 import math
 import re
 from collections import defaultdict
 from datetime import date, datetime, timedelta
+from pathlib import Path
 
-from .domain import Arm, Comparison, Goal, Graph, Performance, Slot
+from .domain import Arm, Comparison, Goal, Graph, Performance, Slot, State
 from .media import RULES, Inspection
 from .metrics import measure, poolable
 
@@ -270,25 +272,13 @@ def completed(
     return results
 
 
-EDITS = {
-    "size cue": "Lead with ‘Check your size before choosing a pair.’",
-    "size message": "Ask buyers to check fit against the size chart in the first line.",
-    "larger product crop": "Enlarge the oolong cup within the existing frame.",
-    "single-cup": "Use two identical oolong cups instead of one with flavor unchanged.",
-    "workspace prompt": "Start with ‘Preview your post and verify both "
-    "channels before scheduling.’",
-    "cost-ownership": "Open with ‘Which project owns this AI bill?’",
-    "four eligible": "Ask ‘Do you have four eligible phones?’ before the current message.",
-    "phone model": "Open with ‘Check your phone model before choosing a colour.’",
-    "electric van": "Add ‘Book the electric trim with a participating dealer.’",
-    "poster": "Move the participating poster instruction to the first overlay.",
-    "model check": "Start with ‘Check your dresser model before requesting a kit.’",
-    "model-check": "Start with ‘Check your dresser model before requesting a kit.’",
-    "general guide": "Open with ‘Platform engineering leads, see how to tame API sprawl.’",
-    "general-guide": "Open with ‘Platform engineering leads, see how to tame API sprawl.’",
-    "starter tests": "Add ‘Run the assigned starter tests before submitting your change.’",
-    "verification": "Use ‘Check the workflow output against the expected result before finishing.’",
-    "free delivery": "Add one approved first-order delivery line without a new discount.",
+_EDITS_PATH = Path(__file__).resolve().parents[1] / "config" / "experiment_edits.json"
+_EDIT_SPECS: list[dict[str, str]] = json.loads(_EDITS_PATH.read_text("utf8"))["edits"]
+EDITS: dict[str, str] = {entry["key"]: entry["proposed_edit"] for entry in _EDIT_SPECS}
+_EDIT_TOKENS: dict[str, str] = {
+    entry["key"]: entry["requires_question_token"]
+    for entry in _EDIT_SPECS
+    if "requires_question_token" in entry
 }
 
 
@@ -317,12 +307,26 @@ def proposal(
     r = g.request
     text = r.question.lower()
     slots = prices(g, balance)
-    intent = re.sub(r"\bstress[- ]test\b[^.?!]*", "", text)
+    if not slots and "no other asset changes are approved" in text:
+        return None
+    intent = re.sub(
+        r"\bstress[- ]test\b[^.?!]*|"
+        r"\btest whether (?:a second|one (?:more|additional))\b[^.?!]*",
+        "",
+        text,
+    )
     if not slots and not re.search(
-        r"\btest\b(?![- ](?:drive|mode|checkout|post|result|failure|exercise))|"
-        r"experiment|a/b|rerun|follow-up test|repeat it|opening|placement review|"
-        r"revise the comparison|inconclusive|single creative edit|clean comparison|"
-        r"draft creative question|testable sentence",
+        r"\b(?:propose|draft|design|sketch|recommend)\b[^.?!]{0,120}\b"
+        r"(?:test|experiment|comparison)\b|"
+        r"\bnext (?:creative )?test\b|\bfollow-up\b|\brerun\b|\bcan isolate\b|"
+        r"\ba/b (?:test|design|experiment)\b|\btestable sentence\b|"
+        r"\bdraft creative question\b|\brevise the comparison\b|"
+        r"\bclean comparison\b|\binconclusive\b|\bshipped creative\b|"
+        r"\bhow would you test\b|\bwhat to test next\b|"
+        r"\bwhat to bring into the opening of a later test\b|"
+        r"\bif we test\b|\bopening[- ](?:shot|copy|line)?\s*(?:test|experiment)\b|"
+        r"\bprice the\b[^.?!]{0,40}\bexperiment\b|\bwants a [^?!.]{0,30}\btest\b|"
+        r"\bfor ad_\d+ only if\b",
         intent,
     ):
         return None
@@ -347,7 +351,13 @@ def proposal(
     if second and "second variant" in text:
         pool = [m for m in pool if m.ad_variant_id == second[1]]
     if target:
-        pool = [m for m in pool if m.ad_variant_id == target[1] and m.qualifying_outcomes == 0]
+        pool = [
+            m
+            for m in pool
+            if m.ad_variant_id == target[1]
+            and m.outcome_status == State.FINAL
+            and m.qualifying_outcomes == 0
+        ]
     if not pool:
         return None
     place = re.search(r"separate test slot in ([^.]+)", text)
@@ -374,7 +384,15 @@ def proposal(
         )
     cue = views[base.delivery_ids[0]]
     draft = re.search(r"draft creative question is ‘([^’]+)’", r.question)
-    edit = next((value for key, value in EDITS.items() if key in text), None)
+    edit = next(
+        (
+            entry["proposed_edit"]
+            for entry in _EDIT_SPECS
+            if entry["key"] in text
+            and (entry["key"] not in _EDIT_TOKENS or _EDIT_TOKENS[entry["key"]] in text)
+        ),
+        None,
+    )
     if opening_hold:
         ms, desc = openings[base.delivery_ids[0]][0]
         edit = f"Open on {desc} at {ms / 1000:.3f}s."

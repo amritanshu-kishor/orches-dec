@@ -1,0 +1,282 @@
+@import "./themes.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    background-color: var(--bg);
+    color: var(--text-primary);
+    color-scheme: dark;
+  }
+
+  body {
+    font-family:
+      "Inter",
+      system-ui,
+      -apple-system,
+      sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Subtle scrollbar aligned with active theme */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-secondary);
+}
+
+@layer components {
+  .batch-select {
+    @apply min-w-0 rounded-lg border border-border bg-surface px-3 py-2 text-sm normal-case text-text-primary;
+  }
+  .batch-table {
+    @apply w-full text-left text-[13px] leading-relaxed;
+  }
+  .batch-table th {
+    @apply whitespace-nowrap bg-surface-secondary px-4 py-3 font-medium text-text-secondary;
+  }
+  .batch-table td {
+    @apply border-t border-border px-4 py-3 align-top tabular-nums;
+  }
+  .batch-table tbody tr {
+    @apply bg-surface hover:bg-surface-secondary;
+  }
+}
+
+.theme-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  position: relative;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 3px;
+}
+.theme-switch::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  border-radius: inherit;
+  background: var(--accent);
+  transition:
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms;
+}
+.theme-switch[data-warm="true"]::before {
+  transform: translateX(100%);
+}
+.theme-switch button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.48rem 0.8rem;
+  position: relative;
+  border-radius: inherit;
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.theme-switch button:hover {
+  color: var(--text-primary);
+}
+.theme-switch button[aria-pressed="true"] {
+  color: var(--accent-foreground);
+}
+.dropzone {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--border) 60%, transparent) 0.7px,
+    transparent 0.9px
+  );
+  background-size: 16px 16px;
+}
+.dropzone:hover svg {
+  transform: translateY(-3px);
+}
+.dropzone svg {
+  transition: transform 0.25s ease;
+}
+@media (max-width: 580px) {
+  .source-picker {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .source-picker button {
+    white-space: normal;
+    padding: 0.35rem;
+    height: auto;
+    min-height: 44px;
+    line-height: 1.2;
+  }
+}
+.theme-switch svg {
+  transition: transform 0.35s ease;
+}
+.theme-switch [aria-pressed="true"] svg {
+  transform: rotate(-24deg);
+}
+.app-sidebar {
+  z-index: 15;
+}
+.app-sidebar nav a svg {
+  transition: transform 0.22s ease;
+}
+.app-sidebar nav a:hover svg {
+  transform: translateX(2px);
+}
+.nav-selected {
+  box-shadow: inset 2px 0 var(--accent);
+}
+main h2 {
+  letter-spacing: -0.025em;
+}
+main :where(p, h3, .font-mono) {
+  overflow-wrap: anywhere;
+}
+main .batch-select {
+  max-width: 100%;
+  min-height: 40px;
+}
+main .batch-select:hover,
+main label:has(input[type="file"]):hover {
+  border-color: var(--text-secondary);
+  background-color: var(--surface-secondary);
+}
+main select,
+summary {
+  cursor: pointer;
+}
+main .batch-table a,
+.history-entry {
+  text-decoration: none;
+}
+main .batch-table a {
+  font-weight: 600;
+  white-space: nowrap;
+}
+main .batch-table a:hover {
+  text-decoration: underline;
+}
+main .batch-table tr:focus-within {
+  background: var(--surface-secondary);
+}
+main .batch-table th {
+  font-size: 12px;
+}
+main details > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  list-style: none;
+  line-height: 1.6;
+}
+main summary::-webkit-details-marker {
+  display: none;
+}
+main details > summary::before {
+  content: "";
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-left: 0.15rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  transition: transform 0.22s ease;
+}
+main details[open] > summary::before {
+  transform: rotate(45deg);
+}
+:is(a, button, select, input, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.history-entry:hover {
+  background: var(--surface-secondary);
+}
+.history-entry:hover svg:last-child {
+  transform: translateX(3px);
+}
+@keyframes reveal-content {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  main,
+  main details[open] > :not(summary),
+  [role="dialog"] {
+    animation: reveal-content 0.23s ease-out;
+  }
+  html,
+  body,
+  #root,
+  header,
+  aside,
+  [class*="bg-surface"],
+  .bg-bg,
+  a,
+  .theme-switch button,
+  select,
+  input,
+  .batch-table tr,
+  summary {
+    transition:
+      color 0.18s,
+      background-color 0.22s,
+      border-color 0.22s,
+      box-shadow 0.22s;
+  }
+  [role="progressbar"] > div {
+    transition: width 0.45s ease;
+  }
+  .history-entry svg {
+    transition: transform 0.2s;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

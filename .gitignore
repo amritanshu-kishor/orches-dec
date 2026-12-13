@@ -35,3 +35,7 @@ code/evaluation/samples/
 code/evaluation/history/
 code/evaluation/current_run.json
 .inspection/
+
+# Frontend
+node_modules/
+code/frontend/dist/

@@ -6,15 +6,24 @@ agent, allocator, or any production prose renderer.
 
 import re
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date
 from decimal import Decimal
 from fractions import Fraction
 
 from backend.domain import Goal, Graph, Performance, Plan, State
-from backend.media import Inspection
+
+from .media_evidence import InspectionView
 
 
-def check_citations(g: Graph, views: dict[str, Inspection], p: Plan, *, sample: bool) -> list[str]:
+def check_citations(
+    g: Graph,
+    views: Mapping[str, InspectionView],
+    p: Plan,
+    *,
+    sample: bool,
+    request_source: str | None = None,
+) -> list[str]:
     expected: dict[str, tuple[str, str]] = {}
 
     def add(key: str, source: str, detail: str) -> None:
@@ -23,7 +32,7 @@ def check_citations(g: Graph, views: dict[str, Inspection], p: Plan, *, sample: 
     r = g.request
     add(
         r.case_id,
-        "sample_marketing_requests.csv" if sample else "marketing_requests.csv",
+        request_source or ("sample_marketing_requests.csv" if sample else "marketing_requests.csv"),
         f"{r.objective.value} on {r.success_event}, ${r.budget_usd:g} by {r.decision_deadline}. "
         f"{r.secondary_metric} {r.secondary_operator} {r.secondary_limit_pct:g}%.",
     )
@@ -295,7 +304,9 @@ def shared_limit(g: Graph) -> tuple[tuple[str, ...], int]:
     return tuple(sorted(pair.groups())) if pair else (), max(terms, default=("", 0))[1]
 
 
-def supported_decision(g: Graph, views: dict[str, Inspection], m: Performance, p: Plan) -> bool:
+def supported_decision(
+    g: Graph, views: Mapping[str, InspectionView], m: Performance, p: Plan
+) -> bool:
     scope = g.scopes[m.scope.scope_id]
     ad = g.ads[m.ad_variant_id]
     r = g.request
@@ -382,7 +393,7 @@ def supported_decision(g: Graph, views: dict[str, Inspection], m: Performance, p
     }.get(decision, False)
 
 
-def check_rationale(g: Graph, views: dict[str, Inspection], p: Plan) -> list[str]:
+def check_rationale(g: Graph, views: Mapping[str, InspectionView], p: Plan) -> list[str]:
     """Accept only supported report clauses, including all funded and held amounts."""
     r = g.request
     remainder = p.rationale

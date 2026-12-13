@@ -8,12 +8,13 @@ from enum import Enum
 from uuid import uuid4
 
 from .decision import allocate, cents, options, room, shared
-from .domain import Check, Graph, Plan, Record, Request, State
+from .domain import Check, Goal, Graph, Plan, Record, Request, State
 from .experiments import completed, proposal
 from .media import Inspection, inspect
-from .metrics import measure
+from .metrics import groups, measure
 from .provenance import explain, recommendations, references
 from .provider import Reviewer, Usage, review_input
+from .settings import get_settings
 from .store import Store, media
 
 
@@ -151,6 +152,36 @@ def verify(g: Graph, p: Plan) -> None:
     fixed_menu = "fixed booking options" in g.request.question
     if fixed_menu:
         verify_fixed_menu(g, p)
+    if g.request.objective == Goal.NET and not fixed_menu:
+        expected = {(ds[0].scope_id, ds[0].ad_id): measure(g, ds) for ds in groups(g)}
+        for m in p.decision_metrics_json:
+            row = expected.pop((m.scope.scope_id, m.ad_variant_id), None)
+            if row is None or (
+                m.primary,
+                m.contribution_per_unit,
+                m.incentive_cost_usd,
+                m.net_contribution_per_unit,
+                m.spend_usd,
+                m.qualifying_outcomes,
+                m.net_per_dollar,
+                m.quote_usd,
+                m.projected_outcomes,
+            ) != (
+                row.primary,
+                row.contribution_per_unit,
+                row.incentive_cost_usd,
+                row.net_contribution_per_unit,
+                row.spend_usd,
+                row.qualifying_outcomes,
+                row.net_per_dollar,
+                row.quote_usd,
+                row.projected_outcomes,
+            ):
+                raise ValueError("net value or evidence mismatch")
+            if m.decision == "funded" and (row.primary.value is None or row.primary.value <= 0):
+                raise ValueError("nonpositive net value")
+        if expected:
+            raise ValueError("missing net-value candidate")
     for a in p.allocations_json:
         m = next(
             x
@@ -177,7 +208,14 @@ class Agent:
         self.db = db
         self.reviewer = reviewer
 
-    def run(self, r: Request, correlation_id: str, *, run_id: str | None = None) -> Trace:
+    def run(
+        self,
+        r: Request,
+        correlation_id: str,
+        *,
+        run_id: str | None = None,
+        request_source: str | None = None,
+    ) -> Trace:
         execution_id = run_id or uuid4().hex
         steps = []
         peer = bool(re.search("reference extract|peer|benchmark|borrow", r.question, re.I))
@@ -242,9 +280,12 @@ class Agent:
         if test:
             comparisons.append(test)
         creative = recommendations(g, ms, views, test)
-        usage = []
+        usage: list[Usage] = []
         if self.reviewer:
+            max_calls = get_settings().max_vision_calls_per_case
             for idx, c in enumerate(creative):
+                if len(usage) >= max_calls:
+                    break
                 if not c.ad_variant_id:
                     continue
                 i = next(
@@ -253,6 +294,8 @@ class Agent:
                 )
                 if not i:
                     continue
+                if not any(desc in views[i].visible for desc in views[i].assets[0].cues.values()):
+                    continue
                 ad = g.ads[g.deliveries[i].ad_id]
                 prompt = review_input(media(self.db.root, ad)[0], views[i], r.question)
                 u = self.reviewer.review(prompt)
@@ -260,7 +303,6 @@ class Agent:
                 creative[idx] = c.model_copy(
                     update={"reference": c.reference + " Focus — " + prompt.observations[u.cue]}
                 )
-                break
         steps.append(
             Step(
                 stage=Stage.TEST,
@@ -277,7 +319,7 @@ class Agent:
             unallocated_budget_usd=left,
             comparisons_json=comparisons,
             creative_recommendations_json=creative,
-            evidence_refs_json=references(g, views, r.case_id in self.db.samples),
+            evidence_refs_json=references(g, views, r.case_id in self.db.samples, request_source),
             rationale=explain(g, ms, allocations, left),
         )
         verify(g, p)

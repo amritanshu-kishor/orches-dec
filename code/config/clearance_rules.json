@@ -1,0 +1,246 @@
+{
+  "pickup_copy_pattern": "order.*(?:in|with) the (?:starbucks )?app.*(?:pick[ -]?up time|pick a time)",
+  "rules": {
+    "maximum 4-second": {
+      "visual": "order ahead",
+      "asset_format": "video",
+      "max_play_ms": 4000
+    },
+    "visible working pickup-time": {
+      "visual": "pickup-time selector",
+      "asset_format": "video"
+    },
+    "cast-led opening": {
+      "visual": "samsung presents"
+    },
+    "explicitly labeled quick share": {
+      "visual": "quick share.*fold8 screen"
+    },
+    "unpriced bring": {
+      "visual": "same phones",
+      "forbidden_visual": "starting price"
+    },
+    "price-led slot": {
+      "visual": "monthly starting price.*4 lines"
+    },
+    "original group-chat": {
+      "visual": "group-chat shift",
+      "cue_before": "build prompt"
+    },
+    "populated weekly": {
+      "visual": "populated weekly"
+    },
+    "forward-facing": {
+      "visual": "forward-facing.*training camp caption"
+    },
+    "side-on view": {
+      "visual": "side-on view.*blue open-ear clip"
+    },
+    "actual automation": {
+      "visual": "automation setup.*trigger fields"
+    },
+    "generated draft": {
+      "visual": "release notes draft.*highlights"
+    },
+    "example checkout": {
+      "visual": "checkout with payment-method list",
+      "destination": "test-mode"
+    },
+    "purple payment": {
+      "visual": "purple payment",
+      "destination": "test-mode"
+    },
+    "green-sweater": {
+      "visual": "green-sweater.*laptop out of frame"
+    },
+    "open laptop": {
+      "visual": "presenter at open laptop",
+      "cue_before_ms": 1000
+    },
+    "train rider": {
+      "visual": "train rider holding bar",
+      "cue_before_ms": 1000
+    },
+    "legible salted": {
+      "visual": "salted caramel.*wrapper",
+      "cue_before_ms": 1000
+    },
+    "general engineering": {
+      "visual": "general edition",
+      "destination": "advertised PDF",
+      "forbidden_visual": "financial services edition"
+    },
+    "only the financial": {
+      "visual": "financial services edition",
+      "destination": "advertised PDF"
+    },
+    "written anchoring": {
+      "visual": "written anchoring safety headline",
+      "copy": "check.*dresser model"
+    },
+    "demonstration inventory": {
+      "visual": "tilted dresser.*open drawers"
+    },
+    "dark device hero is": {
+      "visual": "dark device hero"
+    },
+    "light silver": {
+      "visual": "light silver device hero"
+    },
+    "only the english": {
+      "copy_language": "English"
+    },
+    "telugu body": {
+      "copy_language": "Telugu"
+    },
+    "white sku display": {
+      "visual": "white upper.*contrasting swoosh"
+    },
+    "black sku placement": {
+      "visual": "all-black shoe"
+    },
+    "shared meal table": {
+      "visual": "shared meal table"
+    },
+    "pantry-restock": {
+      "visual": "solo kitchen"
+    },
+    "caption-only": {
+      "copy": "order.*(?:in|with) the (?:starbucks )?app.*(?:pick[ -]?up time|pick a time)",
+      "cta": "Install Now",
+      "asset_format": "text"
+    },
+    "seattle mobile video clearance": {
+      "visual": "pickup-time selector",
+      "copy": "order.*(?:in|with) the (?:starbucks )?app.*(?:pick[ -]?up time|pick a time)",
+      "destination": "unchanged",
+      "asset_format": "video",
+      "served_window": true
+    },
+    "ownership breakdown": {
+      "visual": "clearer ownership.*team, project or key",
+      "cta": "Learn More"
+    },
+    "provider-monitoring": {
+      "visual": "provider and model",
+      "cta": "Request a demo"
+    },
+    "single served": {
+      "visual": "single cocoa-topped",
+      "asset_format": "still",
+      "forbidden_visual": "two matcha"
+    },
+    "both matcha": {
+      "visual": "two matcha.*green-topped",
+      "asset_format": "still"
+    },
+    "exactly one image": {
+      "visual": "dark-red.*hand.*camera cutout",
+      "asset_format": "still"
+    },
+    "swipe inventory": {
+      "visual": "dark-red.*hand",
+      "asset_format": "carousel",
+      "cover": "several case colors"
+    },
+    "silent graphic": {
+      "visual": "graphic gift promise.*search cadbury secret santa",
+      "asset_format": "video",
+      "cue_before_ms": 1000
+    },
+    "talent window": {
+      "visual": "live presenter.*gift message board.*postal service sign"
+    },
+    "consideration page uses": {
+      "copy": "kangoo e-tech electric.*route",
+      "cta": "Learn More",
+      "destination": "consideration page"
+    },
+    "direct-booking": {
+      "visual": "kangoo e-tech electric",
+      "copy": "participating renault dealer",
+      "cta": "Book Now",
+      "destination": "dealer calendar"
+    },
+    "football-season": {
+      "visual": "football season",
+      "copy": "first session",
+      "asset_format": "still"
+    },
+    "views-without": {
+      "visual": "cut the bullspend",
+      "copy": "views and no conversions"
+    },
+    "apple watch": {
+      "visual": "apple watch close-up"
+    },
+    "first app order browsing": {
+      "visual": "woman with phone",
+      "copy": "browse.*first app order",
+      "asset_format": "still"
+    },
+    "weekend retailer": {
+      "visual": "animated holiday group",
+      "copy": "weekend.*retailer",
+      "asset_format": "video"
+    },
+    "early-access": {
+      "visual": "two models by stereo",
+      "copy": "early-access",
+      "asset_format": "still"
+    },
+    "battle royale": {
+      "visual": "battle royale",
+      "copy": "battle royale"
+    },
+    "cost and capacity": {
+      "copy": "sizing.*cost and capacity"
+    },
+    "ai factory build": {
+      "copy": "ai factory.*infrastructure"
+    },
+    "quietcomfort": {
+      "visual": "coastal headphones",
+      "copy": "quietcomfort"
+    },
+    "scheduled-post": {
+      "copy": "scheduled post preview.*checklist",
+      "asset_format": "text"
+    },
+    "country home": {
+      "visual": "open house play rooms",
+      "copy": "country home"
+    },
+    "cozy cottage": {
+      "copy": "cozy cottage"
+    },
+    "parbhani": {
+      "visual": "parbhani.*storefront",
+      "copy": "parbhani"
+    },
+    "airpods max": {
+      "visual": "airpods max 2"
+    },
+    "first sandbox": {
+      "copy": "sandbox.*draft.*published"
+    },
+    "festive get": {
+      "visual": "festive animated dancers",
+      "copy": "getting together.*multipack",
+      "asset_format": "video"
+    },
+    "panchvati": {
+      "visual": "blue amul storefront",
+      "copy": "panchvati|पंचवटी"
+    },
+    "calendar-first": {
+      "copy": "open on the calendar",
+      "asset_format": "text",
+      "forbidden_copy": "checklist"
+    },
+    "open-ear earbuds": {
+      "visual": "open-ear.*earbuds",
+      "asset_format": "still"
+    }
+  }
+}

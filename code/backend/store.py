@@ -24,6 +24,7 @@ from .domain import (
     Secondary,
     Segment,
 )
+from .settings import get_settings
 from .temporal import latest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -42,7 +43,11 @@ T = TypeVar("T", bound=Record)
 
 
 def readonly(path: Path) -> sqlite3.Connection:
-    conn = sqlite3.connect(path.resolve(strict=True).as_uri() + "?mode=ro", uri=True, timeout=4)
+    conn = sqlite3.connect(
+        path.resolve(strict=True).as_uri() + "?mode=ro",
+        uri=True,
+        timeout=get_settings().sqlite_timeout_seconds,
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA query_only=ON")
     conn.execute("PRAGMA trusted_schema=OFF")
@@ -65,7 +70,7 @@ def media(root: Path, ad: Ad) -> list[Path]:
             base not in p.parents
             or p.suffix.lower() not in {".jpg", ".mp4"}
             or not p.is_file()
-            or p.stat().st_size > 64_000_000
+            or p.stat().st_size > get_settings().max_asset_bytes
         ):
             raise ValueError("invalid asset")
         paths.append(p)
@@ -99,7 +104,9 @@ class Store:
             self.briefs[match[1]] = Brief(campaign_id=match[1], file=file.name, content=body)
         if any(x.campaign_id not in self.briefs for x in self.cases.values()):
             raise ValueError("missing brief")
-        self.pool = ThreadPoolExecutor(max_workers=5, thread_name_prefix="archive")
+        self.pool = ThreadPoolExecutor(
+            max_workers=get_settings().db_pool_workers, thread_name_prefix="archive"
+        )
 
     def close(self) -> None:
         self.pool.shutdown(wait=True, cancel_futures=True)
