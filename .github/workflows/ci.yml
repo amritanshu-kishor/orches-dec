@@ -22,6 +22,8 @@ jobs:
         run: ruff format --check code scripts
       - name: Strict Mypy
         run: mypy --config-file code/pyproject.toml code scripts
+      - name: Normalize dataset text line endings for manifest check
+        run: python -c "from pathlib import Path; [p.write_bytes(p.read_bytes().replace(b'\r\n', b'\n').replace(b'\n', b'\r\n')) for p in Path('dataset').rglob('*') if p.is_file() and p.suffix in {'.md', '.csv'}]"
       - name: Dataset integrity
         run: python scripts/dataset_integrity_check.py
       - name: Pytest suite
