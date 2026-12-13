@@ -6,6 +6,12 @@ Work at the repository root with `code/` beside the original `dataset/`. Read [a
 
 On Windows, run [start.bat](../start.bat) from the repository root to load optional `.env` settings and launch both the FastAPI backend (`127.0.0.1:8000`) and React Control Center (`127.0.0.1:5173`).
 
+## From the submission archive
+
+Extract code.zip directly into a new code/ directory next to the supplied dataset/ directory. Keep both request CSVs, the blank output.csv template, sample_output.csv, campaign_briefs/, media/ and all eight SQLite databases in dataset/. Never overwrite the template. The archive bundles repository support files under support/. Copy its contents to the parent of code/ for the foundation tests, documentation and optional Windows launcher. Run commands from that parent.
+
+To evaluate the submitted run without model calls, place the separately submitted output.csv at the repository root. Copy that same file into code/evaluation/traces/<run_id>/ using the ID in code/evaluation/current_run.json. After setup run python code/evaluation/main.py. Use a separate checkout for a new paid run because it publishes a new manifest and CSV. Model availability and rates may change. The evaluator checks recorded assignments, matching controls, outcome windows and test affordability. See ARCHITECTURE.md for comparison rules and limitations.
+
 ## Setup
 
 Use Python 3.10 or later. The verified Windows environment used Python 3.14.7. In a fresh PowerShell checkout run
@@ -21,7 +27,12 @@ For an existing uv environment without pip use `uv pip install --python .venv\Sc
 ## Reproduce the scored run
 
 ```powershell
-$env:CDA_PROVIDER = "local"
+# Inject CDA_API_KEY securely in the process environment before running.
+$env:CDA_PROVIDER = "chat"
+$env:CDA_MODEL = "gpt-4o-mini"
+$env:CDA_API_BASE_URL = "https://api.openai.com/v1"
+$env:CDA_INPUT_USD_PER_MILLION = "0.15"
+$env:CDA_OUTPUT_USD_PER_MILLION = "0.60"
 python code/main.py
 python code/evaluation/main.py
 ```
@@ -68,7 +79,7 @@ The [Backend–Frontend Integration Audit](../docs/audit/backend_frontend_integr
 
 The default `CDA_PROVIDER=local` uses real reports and locally verified visual annotations with zero runtime model calls. For optional OpenAI Chat Completions vision review set `CDA_PROVIDER=chat`, `CDA_MODEL` and `CDA_API_KEY` in the process environment. Use a secret manager and a model supporting images and JSON objects. No dotenv file loads automatically. See [.env.example](.env.example).
 
-The opt-in mode sends the question, observed cue list and one image or sampled frame for the first applicable recommendation. A validated response can select a cue index only. It cannot write citations or affect spending. The selected focus may vary. Provider failures stop the decision. Supply both `CDA_INPUT_USD_PER_MILLION` and `CDA_OUTPUT_USD_PER_MILLION` for a simple uncached cost estimate. Missing prices or counts are unavailable. Usage excludes development tooling. Provider tests use isolated HTTP responses. The scored run did not contact a model.
+The opt-in mode sends the question, observed cue list and one image or sampled frame for the first applicable recommendation. A validated response can select a cue index only. It cannot write citations or affect spending. The selected focus may vary. Provider failures stop the decision. Supply both `CDA_INPUT_USD_PER_MILLION` and `CDA_OUTPUT_USD_PER_MILLION` for a simple uncached cost estimate. When prices are absent, the evaluator computes a documented retrospective cost estimate for recorded OpenAI GPT-4o-mini usage at the above uncached rates (distinct from an invoice). Other missing prices or token counts remain unavailable. Usage excludes development tooling. Provider tests use isolated HTTP responses. For historical provider attribution, the submitted run traces identify OpenAI GPT-4o-mini across 287 calls, though the original endpoint hostname was not retained. Use `CDA_PROVIDER=local` for offline reproduction without model calls. Creative focus and run identifiers can differ.
 
 ## Verification
 

@@ -459,3 +459,12 @@ def test_usage() -> None:
     )
     report = usage_report([u], 2, "test")
     assert "50 | 25 | unavailable" in report
+
+    mini = u.model_copy(update={"provider": "OpenAI", "model": "gpt-4o-mini"})
+    estimate = usage_report([mini], 2, "test")
+    assert "1.65e-05 | 8.25e-06" in estimate
+    assert "estimated retrospectively" in estimate
+    priced = mini.model_copy(update={"cost_usd": 0.25})
+    assert "0.25 | 0.125" in usage_report([priced], 2, "test")
+    missing = mini.model_copy(update={"input_tokens": None})
+    assert "unavailable" in usage_report([missing], 2, "test")

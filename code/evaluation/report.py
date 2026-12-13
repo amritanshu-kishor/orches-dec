@@ -56,6 +56,20 @@ def usage_report(rows: list[Usage], count: int, digest: str, run_id: str | None 
         "|---|---|---:|---:|---:|---:|---:|---:|---:|",
     ]
 
+    estimated = False
+
+    def cost(row: Usage) -> float | None:
+        nonlocal estimated
+        if (
+            row.cost_usd is None
+            and (row.provider, row.model) == ("OpenAI", "gpt-4o-mini")
+            and row.input_tokens is not None
+            and row.output_tokens is not None
+        ):
+            estimated = True
+            return (row.input_tokens * 0.15 + row.output_tokens * 0.60) / 1_000_000
+        return row.cost_usd
+
     def describe(provider: str, model: str, items: list[Usage]) -> str:
         calls = sum(x.calls for x in items)
 
@@ -66,7 +80,7 @@ def usage_report(rows: list[Usage], count: int, digest: str, run_id: str | None 
 
         inputs = [x.input_tokens for x in items]
         outputs = [x.output_tokens for x in items]
-        costs = [x.cost_usd for x in items]
+        costs = [cost(x) for x in items]
         return (
             f"| {provider} | {model} | {calls} | {fmt(inputs)} | {fmt(outputs)} | "
             f"{fmt(inputs + outputs)} | {fmt(inputs + outputs, count)} | "
@@ -79,6 +93,14 @@ def usage_report(rows: list[Usage], count: int, digest: str, run_id: str | None 
         report.append(describe("Local rules and verified media", "No model", []))
     report.append(describe("Overall", "All", rows))
     report.append("\nCalls include retries. Tokens and estimated costs cover returned usage only.")
+    if estimated:
+        report.append(
+            "Missing GPT-4o mini costs were estimated retrospectively using "
+            "[OpenAI list pricing](https://developers.openai.com/api/docs/models/gpt-4o-mini) "
+            "of $0.15 per million input tokens and $0.60 per million output tokens. "
+            "Assumes uncached input and standard service. Actual billing may differ. "
+            "Provider and model are trace labels. The endpoint was not recorded."
+        )
     return "\n".join(report) + "\n"
 
 
